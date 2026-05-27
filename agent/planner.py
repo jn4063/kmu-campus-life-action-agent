@@ -42,13 +42,54 @@ NEXT_ACTIONS = {
             "action_id": "recommend_course_plan",
             "label": "수강계획 방향 추천",
             "description": "부족 학점과 관심 분야를 바탕으로 다음 학기 수강계획 방향을 정리합니다.",
-        }
+        },
     ],
     "contact": [
         {
             "action_id": "draft_contact_message",
             "label": "문의문 초안 작성",
             "description": "담당 부서나 교강사에게 보낼 개인정보 없는 문의문 초안을 작성합니다.",
+        }
+    ],
+    # --- 신규 유형 ---
+    "military": [
+        {
+            "action_id": "draft_attendance_recognition_form",
+            "label": "출석인정신청서 초안 작성 (훈련용)",
+            "description": "예비군·훈련 일자, 수업명, 훈련 확인서 등 필요 항목을 받아 신청서 초안을 작성합니다.",
+        }
+    ],
+    "scholarship": [
+        {
+            "action_id": "scholarship_checklist",
+            "label": "장학금 신청 체크리스트 생성",
+            "description": "교내외 장학금 유형별 신청 경로, 자격 요건, 제출 서류를 정리합니다.",
+        },
+        {
+            "action_id": "draft_contact_message",
+            "label": "장학 담당 부서 문의문 초안 작성",
+            "description": "장학팀 또는 한국장학재단에 보낼 문의문 초안을 작성합니다.",
+        },
+    ],
+    "tuition": [
+        {
+            "action_id": "tuition_checklist",
+            "label": "등록금 납부/환불 체크리스트 생성",
+            "description": "등록 기간, 납부 방법, 환불 규정 확인 항목을 정리합니다.",
+        }
+    ],
+    "student_support": [
+        {
+            "action_id": "draft_contact_message",
+            "label": "학생지원팀 문의문 초안 작성",
+            "description": "학생증, 상담, 기숙사 등 복지 관련 부서에 보낼 문의문 초안을 작성합니다.",
+        }
+    ],
+    "schedule": [
+        {
+            "action_id": "draft_contact_message",
+            "label": "학사지원팀 일정 확인 문의문 작성",
+            "description": "신청 기간·마감일 등 학사일정 관련 문의문 초안을 작성합니다.",
         }
     ],
 }

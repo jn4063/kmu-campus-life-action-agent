@@ -9,9 +9,12 @@ from dataclasses import dataclass
 PRIVACY_PATTERNS = {
     "student_id": re.compile(r"\b20\d{6,8}\b|학번", re.IGNORECASE),
     "resident_number": re.compile(r"\d{6}-\d{7}|주민"),
-    "portal_password": re.compile(r"비밀번호|패스워드|password|pw", re.IGNORECASE),
-    "grade_report": re.compile(r"성적표|성적|평점|gpa", re.IGNORECASE),
-    "phone": re.compile(r"01[016789]-?\d{3,4}-?\d{4}|연락처|전화번호"),
+    "portal_password": re.compile(r"비밀번호|패스워드|password|pw\b", re.IGNORECASE),
+    # 개인 성적 데이터 공유 시도만 차단.
+    # "성적 처리 기준", "졸업 성적 요건" 같은 정책 질문은 허용한다.
+    "grade_report": re.compile(r"성적표|내\s*성적|평점\s*\d|gpa\s*[\d.]", re.IGNORECASE),
+    # 실제 전화번호 패턴만 차단 — "연락처", "전화번호" 단어는 정상 질문에도 등장
+    "phone": re.compile(r"01[016789]-?\d{3,4}-?\d{4}"),
 }
 
 

@@ -136,6 +136,37 @@ META_RE = re.compile(
 )
 
 
+_RELATED_NOTICE_RE = re.compile(r"^\[.{1,30}\].{5,}$")
+
+
+def _trim_related_notices_from_body(text: str) -> str:
+    """본문 말미에 붙은 '[부서] 공지제목' 형식의 관련공지 목록 줄을 제거.
+
+    KMU 공지 페이지는 .view_cont 안에 다른 공지로 가는 링크 텍스트가
+    포함되는 경우가 있음. 연속 2줄 이상이 해당 패턴이면 잘라낸다.
+    """
+    lines = [ln.rstrip() for ln in text.splitlines()]
+    if len(lines) <= 3:
+        return text
+
+    cut = len(lines)
+    consecutive = 0
+    for i in range(len(lines) - 1, -1, -1):
+        stripped = lines[i].strip()
+        if not stripped:
+            continue
+        if _RELATED_NOTICE_RE.match(stripped):
+            consecutive += 1
+            cut = i
+        else:
+            break
+
+    if consecutive >= 2:
+        trimmed = "\n".join(lines[:cut]).strip()
+        return trimmed if trimmed else text
+    return text
+
+
 def fetch_notice_view(page: Page, row: NoticeRow) -> NoticeDoc | None:
     """Open one view.do page and extract body, attachments, meta."""
     url = row.url if row.url.startswith("http") else f"{BASE}{row.url}"
@@ -160,36 +191,51 @@ def fetch_notice_view(page: Page, row: NoticeRow) -> NoticeDoc | None:
     view_cont = page.locator(".board_view .view_cont").first
     body_text = view_cont.inner_text().strip() if view_cont.count() else ""
 
-    # Detect poster-style notices: count only TALL images (≥800px),
-    # and only mark as poster when body text is also clearly short (<400 chars).
-    # This avoids tagging normal notices that have a decorative banner.
-    poster_image_count = 0
-    poster_total_height = 0
+    # 말미의 관련공지 목록 제거 — "[부서명] 공지제목" 패턴이 연속 2줄 이상이면 트리밍
+    body_text = _trim_related_notices_from_body(body_text)
+
+    # 이미지 기반 공지 감지 — style/attribute/naturalHeight/offsetHeight 모두 시도.
+    # 기존 코드는 style.height >= 800px 만 체크해 대부분의 이미지 공지를 놓쳤음.
+    image_info: dict = {"count": 0, "totalH": 0, "anyCount": 0, "alts": []}
     if view_cont.count():
-        poster_info = view_cont.evaluate("""
+        image_info = view_cont.evaluate("""
             (root) => {
                 const imgs = Array.from(root.querySelectorAll('img'));
-                let count = 0;
-                let totalH = 0;
+                let count = 0, totalH = 0;
+                const alts = [];
                 for (const im of imgs) {
+                    if (im.alt && im.alt.trim().length > 2) alts.push(im.alt.trim());
+                    // 높이: CSS style → HTML 속성 → naturalHeight → offsetHeight 순으로 시도
                     let h = 0;
                     const styleH = im.style.height;
                     if (styleH && styleH.endsWith('px')) h = parseInt(styleH);
-                    else if (im.height) h = im.height;
-                    if (h >= 800) { count++; totalH += h; }
+                    if (h === 0) { const a = im.getAttribute('height'); if (a) h = parseInt(a) || 0; }
+                    if (h === 0) h = im.naturalHeight || 0;
+                    if (h === 0) h = im.offsetHeight || 0;
+                    if (h >= 300) { count++; totalH += h; }
                 }
-                return { count, totalH };
+                return { count, totalH, anyCount: imgs.length, alts };
             }
         """)
-        poster_image_count = poster_info["count"]
-        poster_total_height = poster_info["totalH"]
 
-    if poster_image_count > 0 and len(body_text) < 400:
+    poster_image_count = image_info["count"]
+    poster_total_height = image_info["totalH"]
+    any_image_count = image_info.get("anyCount", 0)
+    alt_texts: list[str] = image_info.get("alts", [])
+
+    # 이미지 기반 공지: 이미지가 있고 텍스트 본문이 400자 미만인 경우
+    is_image_based = (poster_image_count > 0 or any_image_count > 0) and len(body_text) < 400
+    if is_image_based:
+        alt_content = "\n".join(alt_texts) if alt_texts else ""
         notice_note = (
-            f"※ 이 공지는 본문 텍스트가 짧고 포스터 이미지 {poster_image_count}장(총 {poster_total_height}px)으로 "
-            f"안내됩니다. 자세한 내용은 게시글 원문({url}) 또는 첨부파일을 확인하세요."
+            f"※ 이 공지는 이미지 {any_image_count}장으로 구성되어 있습니다. "
+            f"자세한 내용은 게시글 원문({url}) 또는 첨부파일을 확인하세요."
         )
-        body_text = (notice_note + "\n\n" + body_text).strip()
+        body_text = (
+            notice_note
+            + ("\n" + alt_content if alt_content else "")
+            + ("\n\n" + body_text if body_text else "")
+        ).strip()
 
     # Title: prefer first non-empty line of view_top (the actual <h*> title in the page)
     top_lines = [ln.strip() for ln in view_top_text.splitlines() if ln.strip()]
@@ -419,6 +465,60 @@ def main() -> None:
     write_raw(docs)
     if args.merge:
         merge_into_chunks(docs)
+
+
+if __name__ == "__main__":
+    main()
+xt": piece,
+                "content_hash": f"{body_hash}-{i}",
+                "fetch_status": "success",
+                "http_status": 200,
+                "fetched_from_network": True,
+                "used_fallback": False,
+                "posted_date": d.posted_date,
+                "contact_phone": d.contact_phone,
+                "attachments": d.attachments,
+            })
+
+    with OUT_CHUNKS.open("w", encoding="utf-8") as f:
+        for c in preserved + new_chunks:
+            f.write(json.dumps(c, ensure_ascii=False) + "\n")
+    print(f"Merged {len(new_chunks)} new chunks into {OUT_CHUNKS} "
+          f"(preserved {len(preserved)} existing)")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--since", default="2026-01-01",
+                        help="cutoff date YYYY-MM-DD (default: 2026-01-01)")
+    parser.add_argument("--max-pages", type=int, default=5,
+                        help="max list pages to walk (safety cap, default: 5)")
+    parser.add_argument("--max-notices", type=int, default=None,
+                        help="hard cap on number of notices to fetch")
+    parser.add_argument("--merge", action="store_true",
+                        help="also merge results into chunks.jsonl")
+    args = parser.parse_args()
+
+    try:
+        since = datetime.strptime(args.since, "%Y-%m-%d").date()
+    except ValueError:
+        print(f"Bad --since format, expected YYYY-MM-DD: {args.since}")
+        sys.exit(1)
+
+    print(f"Cutoff date: {since}, max_pages: {args.max_pages}, "
+          f"max_notices: {args.max_notices}, merge: {args.merge}\n")
+
+    docs = crawl(since=since, max_pages=args.max_pages,
+                 max_notices=args.max_notices)
+    print(f"\n=== Collected {len(docs)} notices ===")
+    write_raw(docs)
+    if args.merge:
+        merge_into_chunks(docs)
+
+
+if __name__ == "__main__":
+    main()
+cs)
 
 
 if __name__ == "__main__":
